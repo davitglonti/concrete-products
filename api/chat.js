@@ -33,7 +33,6 @@ async function fetchStoreContext(projectId) {
       "dimensions",
       "concreteGrade",
       "frostResistance",
-      "shortDesc",
     ]
       .map((f) => `mask.fieldPaths=${f}`)
       .join("&");
@@ -96,12 +95,11 @@ async function fetchStoreContext(projectId) {
           const dims = getStr(f.dimensions);
           const grade = getStr(f.concreteGrade);
           const frost = getStr(f.frostResistance);
-          const shortDesc = getStr(f.shortDesc);
-          return `- ${name} (${cat}) | ფასი: ${
+          return `- ${name} (${cat}) | ${
             price ? `${price} ${unit}` : "შეთანხმებით"
-          }${dims ? ` | ზომა: ${dims}` : ""}${grade ? ` | მარკა: ${grade}` : ""}${
-            frost ? ` | ყინვაგამძლეობა: ${frost}` : ""
-          }${shortDesc ? ` | ${shortDesc}` : ""} | ბმული: /products/${id}`;
+          }${dims ? ` | ${dims}` : ""}${grade ? ` | ${grade}` : ""}${
+            frost ? `/${frost}` : ""
+          } | /products/${id}`;
         });
       }
     }
@@ -152,7 +150,7 @@ async function callGeminiChat(apiKey, model, systemPrompt, contents) {
         contents,
         generationConfig: {
           temperature: 0.6,
-          maxOutputTokens: 500,
+          maxOutputTokens: 280,
         },
       }),
     });
@@ -192,6 +190,31 @@ export default async function handler(req, res) {
   const projectId = process.env.VITE_FIREBASE_PROJECT_ID || "concreteproducts-46cf3";
   const ctx = await fetchStoreContext(projectId);
 
+  // 0-token instant replies for simple greetings & contact/delivery queries
+  const lastUserMsg = String(messages[messages.length - 1]?.text || "")
+    .trim()
+    .toLowerCase();
+
+  const GREETINGS = ["გამარჯობა", "სალამი", "გაუმარჯოს", "hi", "hello", "gamarjoba"];
+  if (GREETINGS.some((g) => lastUserMsg === g || lastUserMsg === `${g}!`)) {
+    return res.status(200).json({
+      success: true,
+      model: "instant-cache",
+      reply: `გამარჯობა! 👋 რით შემიძლია დაგეხმაროთ? მკითხეთ ბეტონის საფეხურების, ეზოს ფილების, საყვავილეების ფასებზე, ზომებზე ან მიწოდებაზე. კატალოგი: /products`,
+    });
+  }
+
+  if (
+    lastUserMsg === "მიწოდება და კონტაქტი" ||
+    /^(საკონტაქტო|კონტაქტი|ნომერი|ტელეფონი|მისამართი|სად ხართ)\??$/.test(lastUserMsg)
+  ) {
+    return res.status(200).json({
+      success: true,
+      model: "instant-cache",
+      reply: `📞 ტელეფონი: ${ctx.phone}\n📍 მისამართი: ${ctx.address}\n🕒 სამუშაო საათები: ${ctx.workingHours}\n🚚 მიწოდება: მთელი საქართველოს მასშტაბით (თბილისი, ბათუმი, ქუთაისი და რეგიონები).\n\nსრული საკონტაქტო გვერდი: /contact`,
+    });
+  }
+
   const systemPrompt = `შენ ხარ ${ctx.brandName}-ის მეგობრული, კომპეტენტური AI კონსულტანტი (არქიტექტურული ბეტონის ნაკეთობების საწარმო საქართველოში).
 უპასუხე მოკლედ, გასაგებად და თავაზიანად იმავე ენაზე, რა ენაზეც მომხმარებელი გწერს (ძირითადად ქართულად).
 
@@ -212,8 +235,8 @@ ${ctx.catalogText}
 2. როცა კონკრეტულ პროდუქტს ურჩევ, მიუთითე მისი ფასი, ძირითადი პარამეტრები და ბმული ფორმატში /products/ID (მაგ: /products/prod-1), რათა მომხმარებელმა პირდაპირ გახსნას.
 3. თუ მომხმარებელს სჭირდება ინდივიდუალური ზომა, დიდი შეკვეთა ან ზუსტი კონსულტაცია, შესთავაზე დარეკვა ნომერზე ${ctx.phone}.`;
 
-  // Keep last 10 messages for speed and context efficiency
-  const recentMessages = messages.slice(-10).map((m) => ({
+  // Keep last 4 messages (2 turns) for speed and token efficiency
+  const recentMessages = messages.slice(-4).map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [{ text: String(m.text || "").slice(0, 1000) }],
   }));
