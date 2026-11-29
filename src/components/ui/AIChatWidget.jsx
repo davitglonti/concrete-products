@@ -11,6 +11,30 @@ const QUICK_PROMPTS = [
 
 const LEAD_STORAGE_KEY = "monolith_ai_chat_lead";
 
+function normalizeGeorgianPhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.startsWith("995") && digits.length === 12) {
+    return digits.slice(3);
+  }
+  if (digits.startsWith("0") && digits.length === 10) {
+    return digits.slice(1);
+  }
+  return digits;
+}
+
+function isValidGeorgianPhone(raw) {
+  const local = normalizeGeorgianPhone(raw);
+  return /^[534]\d{8}$/.test(local);
+}
+
+function formatGeorgianPhone(raw) {
+  const local = normalizeGeorgianPhone(raw);
+  if (/^[534]\d{8}$/.test(local)) {
+    return `${local.slice(0, 3)} ${local.slice(3, 5)} ${local.slice(5, 7)} ${local.slice(7, 9)}`;
+  }
+  return String(raw || "").trim();
+}
+
 export default function AIChatWidget() {
   const { siteSettings, addInquiry } = useData();
   const navigate = useNavigate();
@@ -65,19 +89,20 @@ export default function AIChatWidget() {
     const cleanEmail = leadEmail.trim();
 
     if (cleanName.length < 2) {
-      setLeadError("გთხოვთ შეიყვანოთ თქვენი სახელი.");
+      setLeadError("გთხოვთ შეიყვანოთ თქვენი სახელი (მინიმუმ 2 ასო).");
       return;
     }
-    if (cleanPhone.length < 6) {
-      setLeadError("გთხოვთ შეიყვანოთ სწორი ტელეფონის ნომერი.");
+    if (!isValidGeorgianPhone(cleanPhone)) {
+      setLeadError("გთხოვთ შეიყვანოთ სწორი ქართული ნომერი (9 ციფრი, მაგ: 599 12 34 56).");
       return;
     }
 
+    const formattedPhone = formatGeorgianPhone(cleanPhone);
     const sessionId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newLead = {
       sessionId,
       name: cleanName,
-      phone: cleanPhone,
+      phone: formattedPhone,
       email: cleanEmail,
     };
 
@@ -94,7 +119,7 @@ export default function AIChatWidget() {
       source: "ai_chat",
       chatSessionId: sessionId,
       name: cleanName,
-      phone: cleanPhone,
+      phone: formattedPhone,
       email: cleanEmail,
       comment: "კლიენტმა დაიწყო AI ჩატი",
     });
@@ -309,6 +334,7 @@ export default function AIChatWidget() {
                       <input
                         type="tel"
                         required
+                        maxLength={18}
                         placeholder="მაგ: 599 12 34 56"
                         value={leadPhone}
                         onChange={(e) => {
