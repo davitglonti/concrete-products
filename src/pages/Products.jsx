@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   Grid,
   Sparkles,
+  X,
 } from "lucide-react";
 
 export default function Products() {
@@ -23,6 +24,8 @@ export default function Products() {
   const [sortBy, setSortBy] = useState("default"); // 'default' | 'price-asc' | 'price-desc' | 'name-asc'
   const [visibleCount, setVisibleCount] = useState(10);
   const [columns, setColumns] = useState(5); // 4 or 5 items per row on desktop/widescreen
+  const [isAiSearching, setIsAiSearching] = useState(false);
+  const [aiSearchResult, setAiSearchResult] = useState(null); // { query, matchedIds, explanation }
 
   useEffect(() => {
     if (categoryParam) {
@@ -45,12 +48,80 @@ export default function Products() {
     }
   };
 
+  const handleAiSearch = async (e) => {
+    e?.preventDefault();
+    const q = search.trim();
+    if (q.length < 2 || isAiSearching) return;
+
+    setIsAiSearching(true);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch("/api/smart-search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ query: q }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data?.success && Array.isArray(data.matchedIds)) {
+          setAiSearchResult({
+            query: q,
+            matchedIds: data.matchedIds,
+            explanation: data.explanation || `AI ძიების შედეგი: "${q}"`,
+          });
+          setIsAiSearching(false);
+          return;
+        }
+      }
+    } catch {
+      // Fallback to local smart parser below
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    // Smart local fallback (parses price upper bound like "200 ლარამდე" + keywords)
+    const priceMatch = q.match(/(\d+)\s*(?:₾|ლარ|gel|ლ)/i);
+    const maxPrice = priceMatch ? Number(priceMatch[1]) : null;
+    const tokens = q
+      .toLowerCase()
+      .replace(/(\d+)\s*(?:₾|ლარამდე|ლარ|gel|ლ)/gi, "")
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+
+    const localMatched = products
+      .filter((p) => {
+        if (maxPrice !== null && (Number(p.price) || 0) > maxPrice) return false;
+        if (tokens.length === 0) return true;
+        const haystack = `${p.name} ${p.categoryLabel} ${p.shortDesc} ${p.description} ${p.concreteGrade} ${p.frostResistance} ${p.dimensions}`.toLowerCase();
+        return tokens.some((t) => haystack.includes(t));
+      })
+      .map((p) => p.id);
+
+    setAiSearchResult({
+      query: q,
+      matchedIds: localMatched,
+      explanation: `ნაპოვნია ${localMatched.length} პროდუქტი მოთხოვნით: "${q}"`,
+    });
+    setIsAiSearching(false);
+  };
+
   const filtered = products.filter((p) => {
     const matchesCat =
       selectedCategory === "all" || p.category === selectedCategory;
+
+    if (aiSearchResult) {
+      return matchesCat && aiSearchResult.matchedIds.includes(p.id);
+    }
+
+    const q = search.toLowerCase();
     const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      (p.shortDesc && p.shortDesc.toLowerCase().includes(search.toLowerCase()));
+      p.name.toLowerCase().includes(q) ||
+      (p.shortDesc && p.shortDesc.toLowerCase().includes(q)) ||
+      (p.categoryLabel && p.categoryLabel.toLowerCase().includes(q));
     return matchesCat && matchesSearch;
   });
 
@@ -149,17 +220,46 @@ export default function Products() {
 
           {/* Bottom Row: Search + Sort + Desktop Columns Toggle */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 pt-2.5 border-t border-stone-100 dark:border-stone-800">
-            {/* Search Input */}
-            <div className="relative flex-1 sm:max-w-md">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="ძებნა დასახელებით..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl pl-9 sm:pl-10 pr-4 py-2 text-xs sm:text-sm text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-stone-800 dark:focus:border-stone-100 focus:bg-white dark:focus:bg-stone-900 transition"
-              />
-            </div>
+            {/* Search Input + AI Smart Search */}
+            <form onSubmit={handleAiSearch} className="relative flex-1 sm:max-w-lg flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="ძებნა ან ჰკითხეთ AI-ს (მაგ: საფეხური 200₾-მდე)..."
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    if (aiSearchResult) setAiSearchResult(null);
+                  }}
+                  className="w-full bg-stone-100 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl pl-9 sm:pl-10 pr-8 py-2 text-xs sm:text-sm text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-stone-800 dark:focus:border-stone-100 focus:bg-white dark:focus:bg-stone-900 transition"
+                />
+                {(search || aiSearchResult) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setAiSearchResult(null);
+                    }}
+                    title="გასუფთავება"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-white p-0.5"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={search.trim().length < 2 || isAiSearching}
+                title="ჭკვიანი AI ძიება ბუნებრივი ენით"
+                className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-600 dark:text-amber-400 hover:text-stone-950 border border-amber-500/30 hover:border-amber-500 disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${isAiSearching ? "animate-spin" : ""}`} />
+                <span className="hidden xs:inline sm:inline">
+                  {isAiSearching ? "ეძებს..." : "AI ძიება"}
+                </span>
+              </button>
+            </form>
 
             {/* Right: Sort + Desktop Column Switcher */}
             <div className="flex items-center justify-between sm:justify-end gap-2">
@@ -211,6 +311,27 @@ export default function Products() {
             </div>
           </div>
         </div>
+
+        {/* AI Search Result Strip */}
+        {aiSearchResult && (
+          <div className="mt-3 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-stone-800 dark:text-amber-300 font-medium">
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>{aiSearchResult.explanation}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAiSearchResult(null);
+                setSearch("");
+              }}
+              className="text-[11px] font-bold text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white shrink-0 flex items-center gap-1 cursor-pointer"
+            >
+              <span>გასუფთავება</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Products Grid: 2 on mobile, 3 on tablet, 4 or 5 on desktop */}
         {sortedAndFiltered.length === 0 ? (
