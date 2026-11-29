@@ -475,7 +475,7 @@ export default function AIChatWidget() {
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-label="AI კონსულტანტი"
-        className="group flex items-center gap-2.5 bg-stone-900 dark:bg-amber-500 hover:bg-stone-800 dark:hover:bg-amber-400 text-white dark:text-stone-950 font-bold px-4 py-3 sm:px-5 sm:py-3.5 rounded-full shadow-xl shadow-black/25 border border-stone-700/60 dark:border-amber-400/50 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
+        className="group flex items-center justify-center gap-2.5 bg-stone-900 dark:bg-amber-500 hover:bg-stone-800 dark:hover:bg-amber-400 text-white dark:text-stone-950 font-bold w-12 h-12 sm:w-auto sm:h-auto sm:px-5 sm:py-3.5 rounded-full shadow-xl shadow-black/25 border border-stone-700/60 dark:border-amber-400/50 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
       >
         {isOpen ? (
           <X className="w-5 h-5" />
@@ -485,7 +485,7 @@ export default function AIChatWidget() {
               <MessageSquare className="w-5 h-5" />
               <span className="w-2 h-2 rounded-full bg-emerald-400 absolute -top-1 -right-1 ring-2 ring-stone-900 dark:ring-amber-500" />
             </span>
-            <span className="text-xs sm:text-sm">AI კონსულტანტი</span>
+            <span className="hidden sm:inline text-sm">AI კონსულტანტი</span>
           </>
         )}
       </button>
