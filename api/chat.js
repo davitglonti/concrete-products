@@ -1,0 +1,211 @@
+const MODELS = [
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash",
+  "gemini-3.1-flash-lite",
+];
+
+// Simple warm-instance cache (60 seconds) to keep chat responses ultra-fast
+let cachedContext = null;
+let cacheTimestamp = 0;
+const CACHE_TTL_MS = 60_000;
+
+function getStr(field) {
+  return field?.stringValue || "";
+}
+
+function getNum(field) {
+  if (!field) return "";
+  return field.integerValue || field.doubleValue || field.stringValue || "";
+}
+
+async function fetchStoreContext(projectId) {
+  const now = Date.now();
+  if (cachedContext && now - cacheTimestamp < CACHE_TTL_MS) {
+    return cachedContext;
+  }
+
+  try {
+    const [prodRes, settingsRes] = await Promise.all([
+      fetch(
+        `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          projectId
+        )}/databases/(default)/documents/products?pageSize=100`,
+        { headers: { Accept: "application/json" } }
+      ),
+      fetch(
+        `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          projectId
+        )}/databases/(default)/documents/site_settings/general`,
+        { headers: { Accept: "application/json" } }
+      ).catch(() => null),
+    ]);
+
+    let brandName = "Naketobebi.GE";
+    let phone = "+995 555 12 34 56";
+    let email = "info@naketobebi.ge";
+    let address = "თბილისი, საქართველო";
+    let workingHours = "ორშაბათი - შაბათი: 09:00 - 19:00";
+
+    if (settingsRes && settingsRes.ok) {
+      const sDoc = await settingsRes.json();
+      const sf = sDoc.fields || {};
+      const bName = getStr(sf.brandName);
+      const bSuffix = getStr(sf.brandSuffix);
+      if (bName) brandName = `${bName}${bSuffix}`;
+      if (getStr(sf.contactPhone)) phone = getStr(sf.contactPhone);
+      if (getStr(sf.contactEmail)) email = getStr(sf.contactEmail);
+      if (getStr(sf.contactAddress)) address = getStr(sf.contactAddress);
+      if (getStr(sf.contactWorkingHours)) workingHours = getStr(sf.contactWorkingHours);
+    }
+
+    let catalogLines = [];
+    if (prodRes && prodRes.ok) {
+      const pData = await prodRes.json();
+      if (Array.isArray(pData.documents)) {
+        catalogLines = pData.documents.map((doc) => {
+          const id = doc.name ? doc.name.split("/").pop() : "";
+          const f = doc.fields || {};
+          const name = getStr(f.name);
+          const cat = getStr(f.categoryLabel);
+          const price = getNum(f.price);
+          const unit = getStr(f.priceUnit) || "₾";
+          const dims = getStr(f.dimensions);
+          const grade = getStr(f.concreteGrade);
+          const frost = getStr(f.frostResistance);
+          const shortDesc = getStr(f.shortDesc);
+          return `- ${name} (${cat}) | ფასი: ${
+            price ? `${price} ${unit}` : "შეთანხმებით"
+          }${dims ? ` | ზომა: ${dims}` : ""}${grade ? ` | მარკა: ${grade}` : ""}${
+            frost ? ` | ყინვაგამძლეობა: ${frost}` : ""
+          }${shortDesc ? ` | ${shortDesc}` : ""} | ბმული: /products/${id}`;
+        });
+      }
+    }
+
+    cachedContext = {
+      brandName,
+      phone,
+      email,
+      address,
+      workingHours,
+      catalogText:
+        catalogLines.length > 0
+          ? catalogLines.join("\n")
+          : "პროდუქცია: მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, არქიტექტურული საყვავილეები და ურბანული ავეჯი.",
+    };
+    cacheTimestamp = now;
+    return cachedContext;
+  } catch {
+    return (
+      cachedContext || {
+        brandName: "Naketobebi.GE",
+        phone: "+995 555 12 34 56",
+        email: "info@naketobebi.ge",
+        address: "თბილისი, საქართველო",
+        workingHours: "ორშაბათი - შაბათი: 09:00 - 19:00",
+        catalogText:
+          "პროდუქცია: მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, არქიტექტურული საყვავილეები და ურბანული ავეჯი.",
+      }
+    );
+  }
+}
+
+async function callGeminiChat(apiKey, model, systemPrompt, contents) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: {
+          temperature: 0.6,
+          maxOutputTokens: 500,
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "");
+      throw new Error(`Gemini ${model} HTTP ${response.status}: ${errText.slice(0, 150)}`);
+    }
+
+    const data = await response.json();
+    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    if (!reply.trim()) throw new Error("Empty reply from Gemini");
+    return reply.trim();
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") {
+    return res.status(405).json({ success: false, message: "Method Not Allowed" });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({
+      success: false,
+      message: "GEMINI_API_KEY is not configured.",
+    });
+  }
+
+  const { messages } = req.body || {};
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return res.status(400).json({ success: false, message: "Messages array is required." });
+  }
+
+  const projectId = process.env.VITE_FIREBASE_PROJECT_ID || "concreteproducts-46cf3";
+  const ctx = await fetchStoreContext(projectId);
+
+  const systemPrompt = `შენ ხარ ${ctx.brandName}-ის მეგობრული, კომპეტენტური AI კონსულტანტი (არქიტექტურული ბეტონის ნაკეთობების საწარმო საქართველოში).
+უპასუხე მოკლედ, გასაგებად და თავაზიანად იმავე ენაზე, რა ენაზეც მომხმარებელი გწერს (ძირითადად ქართულად).
+
+კომპანიის საკონტაქტო ინფორმაცია:
+- ტელეფონი: ${ctx.phone}
+- ელფოსტა: ${ctx.email}
+- მისამართი: ${ctx.address}
+- სამუშაო საათები: ${ctx.workingHours}
+- მიწოდება: მთელი საქართველოს მასშტაბით (თბილისი, ბათუმი, ქუთაისი, რეგიონები).
+- ონლაინ კალკულატორი: /calculator
+- კონტაქტის გვერდი: /contact
+
+ჩვენი კატალოგის პროდუქტები:
+${ctx.catalogText}
+
+წესები:
+1. უპასუხე მხოლოდ ზემოთ მოცემულ რეალურ მონაცემებზე დაყრდნობით (არ გამოიგონო ფასები ან არარსებული პროდუქტები).
+2. როცა კონკრეტულ პროდუქტს ურჩევ, მიუთითე მისი ფასი, ძირითადი პარამეტრები და ბმული ფორმატში /products/ID (მაგ: /products/prod-1), რათა მომხმარებელმა პირდაპირ გახსნას.
+3. თუ მომხმარებელს სჭირდება ინდივიდუალური ზომა, დიდი შეკვეთა ან ზუსტი კონსულტაცია, შესთავაზე დარეკვა ნომერზე ${ctx.phone}.`;
+
+  // Keep last 10 messages for speed and context efficiency
+  const recentMessages = messages.slice(-10).map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: String(m.text || "").slice(0, 1000) }],
+  }));
+
+  let lastError = null;
+  for (const model of MODELS) {
+    try {
+      const reply = await callGeminiChat(apiKey, model, systemPrompt, recentMessages);
+      return res.status(200).json({ success: true, reply, model });
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  return res.status(502).json({
+    success: false,
+    message: lastError?.message || "AI service temporarily unavailable.",
+  });
+}
