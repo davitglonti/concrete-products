@@ -25,17 +25,41 @@ async function fetchStoreContext(projectId) {
   }
 
   try {
+    const productMask = [
+      "name",
+      "categoryLabel",
+      "price",
+      "priceUnit",
+      "dimensions",
+      "concreteGrade",
+      "frostResistance",
+      "shortDesc",
+    ]
+      .map((f) => `mask.fieldPaths=${f}`)
+      .join("&");
+
+    const settingsMask = [
+      "brandName",
+      "brandSuffix",
+      "contactPhone",
+      "contactEmail",
+      "contactAddress",
+      "contactWorkingHours",
+    ]
+      .map((f) => `mask.fieldPaths=${f}`)
+      .join("&");
+
     const [prodRes, settingsRes] = await Promise.all([
       fetch(
         `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
           projectId
-        )}/databases/(default)/documents/products?pageSize=100`,
+        )}/databases/(default)/documents/products?pageSize=100&${productMask}`,
         { headers: { Accept: "application/json" } }
       ),
       fetch(
         `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
           projectId
-        )}/databases/(default)/documents/site_settings/general`,
+        )}/databases/(default)/documents/site_settings/general?${settingsMask}`,
         { headers: { Accept: "application/json" } }
       ).catch(() => null),
     ]);
