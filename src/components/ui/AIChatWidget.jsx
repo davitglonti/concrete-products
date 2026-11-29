@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useData } from "../../context/DataContext";
-import { MessageSquare, X, Send, Sparkles, RotateCcw, Phone } from "lucide-react";
+import { MessageSquare, X, Send, Sparkles, RotateCcw, Phone, User, Mail, ArrowRight } from "lucide-react";
 
 const QUICK_PROMPTS = [
   "რა ღირს ბეტონის საფეხურები?",
@@ -9,8 +9,10 @@ const QUICK_PROMPTS = [
   "მიწოდება და კონტაქტი",
 ];
 
+const LEAD_STORAGE_KEY = "monolith_ai_chat_lead";
+
 export default function AIChatWidget() {
-  const { siteSettings } = useData();
+  const { siteSettings, addInquiry } = useData();
   const navigate = useNavigate();
 
   const brandName = `${siteSettings?.brandName || "Naketobebi"}${siteSettings?.brandSuffix || ".GE"}`;
@@ -21,6 +23,23 @@ export default function AIChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  // Saved lead info (Persisted in localStorage so user doesn't re-enter every visit)
+  const [lead, setLead] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LEAD_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Pre-chat form state
+  const [leadName, setLeadName] = useState("");
+  const [leadPhone, setLeadPhone] = useState("");
+  const [leadEmail, setLeadEmail] = useState("");
+  const [leadError, setLeadError] = useState("");
+
   const [messages, setMessages] = useState([
     { role: "assistant", text: initialGreeting },
   ]);
@@ -29,19 +48,61 @@ export default function AIChatWidget() {
   const inputRef = useRef(null);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && lead) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       setTimeout(() => inputRef.current?.focus(), 100);
     }
-  }, [isOpen, messages, isLoading]);
+  }, [isOpen, lead, messages, isLoading]);
 
   if (siteSettings?.aiChatEnabled === false) {
     return null;
   }
 
+  const handleLeadSubmit = (e) => {
+    e.preventDefault();
+    const cleanName = leadName.trim();
+    const cleanPhone = leadPhone.trim();
+    const cleanEmail = leadEmail.trim();
+
+    if (cleanName.length < 2) {
+      setLeadError("გთხოვთ შეიყვანოთ თქვენი სახელი.");
+      return;
+    }
+    if (cleanPhone.length < 6) {
+      setLeadError("გთხოვთ შეიყვანოთ სწორი ტელეფონის ნომერი.");
+      return;
+    }
+
+    const sessionId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newLead = {
+      sessionId,
+      name: cleanName,
+      phone: cleanPhone,
+      email: cleanEmail,
+    };
+
+    setLead(newLead);
+    setLeadError("");
+    try {
+      localStorage.setItem(LEAD_STORAGE_KEY, JSON.stringify(newLead));
+    } catch {
+      // Ignore storage error
+    }
+
+    // Save initial lead session to Firestore
+    addInquiry({
+      source: "ai_chat",
+      chatSessionId: sessionId,
+      name: cleanName,
+      phone: cleanPhone,
+      email: cleanEmail,
+      comment: "კლიენტმა დაიწყო AI ჩატი",
+    });
+  };
+
   const sendMessage = async (textToSend) => {
     const trimmed = (textToSend ?? input).trim();
-    if (!trimmed || isLoading) return;
+    if (!trimmed || isLoading || !lead) return;
 
     const userMsg = { role: "user", text: trimmed };
     const updatedMessages = [...messages, userMsg];
@@ -67,18 +128,25 @@ export default function AIChatWidget() {
         if (data?.success && data?.reply) {
           setMessages((prev) => [...prev, { role: "assistant", text: data.reply }]);
           setIsLoading(false);
+
+          // Persist conversation turn to Firestore
+          addInquiry({
+            source: "ai_chat",
+            chatSessionId: lead.sessionId,
+            name: lead.name,
+            phone: lead.phone,
+            email: lead.email || "",
+            userMessage: trimmed,
+            assistantReply: data.reply,
+            comment: `კითხვა: ${trimmed}`,
+          });
           return;
         }
       }
       throw new Error("API error");
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          text: `ბოდიში, ამ წუთას AI კავშირი დროებით შეფერხდა. შეგიძლიათ დაგვიკავშირდეთ პირდაპირ ნომერზე ${phone} ან ეწვიოთ /contact გვერდს.`,
-        },
-      ]);
+      const fallbackText = `ბოდიში, ამ წუთას AI კავშირი დროებით შეფერხდა. შეგიძლიათ დაგვიკავშირდეთ პირდაპირ ნომერზე ${phone} ან ეწვიოთ /contact გვერდს.`;
+      setMessages((prev) => [...prev, { role: "assistant", text: fallbackText }]);
     } finally {
       clearTimeout(timeoutId);
       setIsLoading(false);
@@ -86,6 +154,19 @@ export default function AIChatWidget() {
   };
 
   const handleReset = () => {
+    setMessages([{ role: "assistant", text: initialGreeting }]);
+  };
+
+  const handleChangeContact = () => {
+    try {
+      localStorage.removeItem(LEAD_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    setLeadName(lead?.name || "");
+    setLeadPhone(lead?.phone || "");
+    setLeadEmail(lead?.email || "");
+    setLead(null);
     setMessages([{ role: "assistant", text: initialGreeting }]);
   };
 
@@ -132,7 +213,7 @@ export default function AIChatWidget() {
     <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
       {/* Chat Window */}
       {isOpen && (
-        <div className="mb-3 w-[calc(100vw-2rem)] sm:w-[380px] h-[500px] max-h-[78vh] bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-2xl shadow-black/25 flex flex-col overflow-hidden animate-fade-in">
+        <div className="mb-3 w-[calc(100vw-2rem)] sm:w-[380px] h-[520px] max-h-[80vh] bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-2xl shadow-black/25 flex flex-col overflow-hidden animate-fade-in">
           {/* Header */}
           <div className="bg-stone-900 dark:bg-stone-950 px-4 py-3.5 flex items-center justify-between border-b border-stone-800 shrink-0">
             <div className="flex items-center gap-2.5">
@@ -145,7 +226,7 @@ export default function AIChatWidget() {
                   {brandName} AI
                 </h3>
                 <p className="text-[11px] text-emerald-400 font-medium">
-                  ონლაინ კონსულტანტი
+                  {lead ? `${lead.name} • ონლაინ` : "ონლაინ კონსულტანტი"}
                 </p>
               </div>
             </div>
@@ -158,14 +239,16 @@ export default function AIChatWidget() {
               >
                 <Phone className="w-4 h-4" />
               </a>
-              <button
-                type="button"
-                onClick={handleReset}
-                title="საუბრის თავიდან დაწყება"
-                className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
+              {lead && (
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  title="საუბრის გასუფთავება"
+                  className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
@@ -177,81 +260,185 @@ export default function AIChatWidget() {
             </div>
           </div>
 
-          {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-stone-50 dark:bg-stone-950/60">
-            {messages.map((msg, idx) => (
-              <div
-                key={idx}
-                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap shadow-sm ${
-                    msg.role === "user"
-                      ? "bg-amber-500 text-stone-950 font-medium rounded-br-sm"
-                      : "bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border border-stone-200/80 dark:border-stone-800 rounded-bl-sm"
-                  }`}
-                >
-                  {renderMessageText(msg.text)}
+          {/* PRE-CHAT LEAD FORM OR CHAT MESSAGES */}
+          {!lead ? (
+            <div className="flex-1 overflow-y-auto p-5 bg-stone-50 dark:bg-stone-950/60 flex flex-col justify-center">
+              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-5 shadow-sm space-y-4">
+                <div>
+                  <h4 className="text-sm font-bold text-stone-900 dark:text-white">
+                    დაიწყეთ საუბარი AI კონსულტანტთან
+                  </h4>
+                  <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 leading-relaxed">
+                    მიუთითეთ თქვენი საკონტაქტო ინფორმაცია, რათა კონსულტაციის შემდეგ შევძლოთ დაკავშირება.
+                  </p>
                 </div>
-              </div>
-            ))}
 
-            {/* Quick prompts when only greeting is shown */}
-            {messages.length === 1 && !isLoading && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {QUICK_PROMPTS.map((q) => (
+                {leadError && (
+                  <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-500 dark:text-red-400 font-medium">
+                    {leadError}
+                  </div>
+                )}
+
+                <form onSubmit={handleLeadSubmit} className="space-y-3">
+                  <div>
+                    <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-400 block mb-1">
+                      სახელი *
+                    </label>
+                    <div className="relative">
+                      <User className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        placeholder="მაგ: გიორგი"
+                        value={leadName}
+                        onChange={(e) => {
+                          setLeadName(e.target.value);
+                          setLeadError("");
+                        }}
+                        className="w-full bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl pl-9 pr-3 py-2.5 text-xs sm:text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-400 block mb-1">
+                      ტელეფონის ნომერი *
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        required
+                        placeholder="მაგ: 599 12 34 56"
+                        value={leadPhone}
+                        onChange={(e) => {
+                          setLeadPhone(e.target.value);
+                          setLeadError("");
+                        }}
+                        className="w-full bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl pl-9 pr-3 py-2.5 text-xs sm:text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-400 block mb-1">
+                      ელფოსტა (სურვილისამებრ)
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        placeholder="name@example.com"
+                        value={leadEmail}
+                        onChange={(e) => setLeadEmail(e.target.value)}
+                        className="w-full bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl pl-9 pr-3 py-2.5 text-xs sm:text-sm text-stone-900 dark:text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
                   <button
-                    key={q}
-                    type="button"
-                    onClick={() => sendMessage(q)}
-                    className="text-[11px] font-medium px-2.5 py-1.5 rounded-xl bg-white dark:bg-stone-900 hover:bg-amber-50 dark:hover:bg-amber-500/10 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:border-amber-500/50 transition text-left cursor-pointer"
+                    type="submit"
+                    className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 transition cursor-pointer"
                   >
-                    {q}
+                    <span>ჩატის დაწყება</span>
+                    <ArrowRight className="w-4 h-4" />
                   </button>
+                </form>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Contact Strip */}
+              <div className="px-4 py-1.5 bg-stone-100/80 dark:bg-stone-950 border-b border-stone-200/70 dark:border-stone-800 flex items-center justify-between text-[11px] text-stone-500">
+                <span className="truncate">
+                  {lead.name} ({lead.phone})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleChangeContact}
+                  className="text-amber-600 dark:text-amber-400 hover:underline font-medium shrink-0 ml-2 cursor-pointer"
+                >
+                  შეცვლა
+                </button>
+              </div>
+
+              {/* Messages Area */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-stone-50 dark:bg-stone-950/60">
+                {messages.map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                  >
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap shadow-sm ${
+                        msg.role === "user"
+                          ? "bg-amber-500 text-stone-950 font-medium rounded-br-sm"
+                          : "bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border border-stone-200/80 dark:border-stone-800 rounded-bl-sm"
+                      }`}
+                    >
+                      {renderMessageText(msg.text)}
+                    </div>
+                  </div>
                 ))}
+
+                {/* Quick prompts when only greeting is shown */}
+                {messages.length === 1 && !isLoading && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {QUICK_PROMPTS.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => sendMessage(q)}
+                        className="text-[11px] font-medium px-2.5 py-1.5 rounded-xl bg-white dark:bg-stone-900 hover:bg-amber-50 dark:hover:bg-amber-500/10 text-stone-700 dark:text-stone-300 border border-stone-200 dark:border-stone-800 hover:border-amber-500/50 transition text-left cursor-pointer"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Loading Indicator */}
+                {isLoading && (
+                  <div className="flex justify-start">
+                    <div className="bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl rounded-bl-sm px-4 py-3 flex items-center gap-1.5 shadow-sm">
+                      <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
+                      <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce [animation-delay:-0.15s]" />
+                      <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce" />
+                    </div>
+                  </div>
+                )}
+
+                <div ref={messagesEndRef} />
               </div>
-            )}
 
-            {/* Loading Indicator */}
-            {isLoading && (
-              <div className="flex justify-start">
-                <div className="bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl rounded-bl-sm px-4 py-3 flex items-center gap-1.5 shadow-sm">
-                  <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                  <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce [animation-delay:-0.15s]" />
-                  <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce" />
-                </div>
-              </div>
-            )}
-
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Input Bar */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendMessage();
-            }}
-            className="p-3 bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 flex items-center gap-2 shrink-0"
-          >
-            <input
-              ref={inputRef}
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="დაწერეთ შეკითხვა..."
-              disabled={isLoading}
-              className="flex-1 bg-stone-100 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-amber-500 disabled:opacity-60"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || isLoading}
-              aria-label="გაგზავნა"
-              className="p-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-stone-950 transition shadow-sm shrink-0 cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </form>
+              {/* Input Bar */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendMessage();
+                }}
+                className="p-3 bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 flex items-center gap-2 shrink-0"
+              >
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="დაწერეთ შეკითხვა..."
+                  disabled={isLoading}
+                  className="flex-1 bg-stone-100 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-stone-900 dark:text-white placeholder-stone-400 focus:outline-none focus:border-amber-500 disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={!input.trim() || isLoading}
+                  aria-label="გაგზავნა"
+                  className="p-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-stone-950 transition shadow-sm shrink-0 cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </>
+          )}
         </div>
       )}
 

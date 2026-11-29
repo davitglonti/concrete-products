@@ -1,4 +1,4 @@
-import React, { useState, useRef, Suspense, lazy } from "react";
+import React, { useState, useRef, useMemo, Suspense, lazy } from "react";
 import { Link } from "react-router-dom";
 import { useData } from "../../context/DataContext";
 
@@ -78,6 +78,57 @@ export default function AdminDashboard() {
   } = useData();
 
   const [tab, setTab] = useState("products");
+
+  // Group AI chat turns by chatSessionId into unified conversation cards
+  const groupedInquiries = useMemo(() => {
+    const chatMap = new Map();
+    const result = [];
+
+    (inquiries || []).forEach((inq) => {
+      if (inq.source === "ai_chat" && inq.chatSessionId) {
+        if (!chatMap.has(inq.chatSessionId)) {
+          const group = {
+            id: inq.chatSessionId,
+            isAiChat: true,
+            name: inq.name,
+            phone: inq.phone,
+            email: inq.email || "",
+            createdAt: inq.createdAt,
+            latestAt: inq.createdAt,
+            turns: [],
+          };
+          chatMap.set(inq.chatSessionId, group);
+          result.push(group);
+        }
+        const group = chatMap.get(inq.chatSessionId);
+        if (inq.createdAt && (!group.latestAt || inq.createdAt > group.latestAt)) {
+          group.latestAt = inq.createdAt;
+        }
+        if (inq.userMessage || inq.assistantReply) {
+          group.turns.push({
+            userMessage: inq.userMessage || "",
+            assistantReply: inq.assistantReply || "",
+            createdAt: inq.createdAt || "",
+          });
+        }
+      } else {
+        result.push({
+          ...inq,
+          isAiChat: false,
+          latestAt: inq.createdAt || "",
+        });
+      }
+    });
+
+    // Sort turns chronologically inside each chat, and sort cards newest-first
+    result.forEach((item) => {
+      if (item.isAiChat && item.turns.length > 1) {
+        item.turns.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+      }
+    });
+
+    return result.sort((a, b) => (b.latestAt || "").localeCompare(a.latestAt || ""));
+  }, [inquiries]);
   const [isSeeding, setIsSeeding] = useState(false);
   const [seedNotice, setSeedNotice] = useState(null);
   const [adminToast, setAdminToast] = useState(null);
@@ -1241,9 +1292,9 @@ export default function AdminDashboard() {
           >
             <MessageSquare className="w-4 h-4" />
             <span>მოთხოვნები</span>
-            {inquiries.length > 0 ? (
+            {groupedInquiries.length > 0 ? (
               <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full animate-pulse">
-                {inquiries.length}
+                {groupedInquiries.length}
               </span>
             ) : (
               <span
@@ -3047,51 +3098,97 @@ export default function AdminDashboard() {
           <div className="space-y-3">
             <div className="flex items-center justify-between pb-2">
               <span className="text-xs text-stone-400 font-bold uppercase tracking-wider">
-                მომხმარებელთა მოთხოვნები ({inquiries.length})
+                მომხმარებელთა მოთხოვნები & AI ჩატები ({groupedInquiries.length})
               </span>
             </div>
 
-            {inquiries.length === 0 ? (
+            {groupedInquiries.length === 0 ? (
               <div className="text-center py-16 bg-stone-900 border border-stone-800 rounded-2xl">
                 <p className="text-stone-400">შემოსული მოთხოვნები ჯერ არ არის</p>
               </div>
             ) : (
-              inquiries.map((inq) => (
+              groupedInquiries.map((inq) => (
                 <div
                   key={inq.id}
-                  className="bg-stone-900 border border-stone-800 p-5 rounded-2xl"
+                  className="bg-stone-900 border border-stone-800 p-5 rounded-2xl space-y-3"
                 >
                   <div className="flex flex-col sm:flex-row justify-between sm:items-start gap-2">
                     <div>
-                      <h4 className="font-bold text-white text-base">{inq.name}</h4>
-                      <a
-                        href={`tel:${inq.phone}`}
-                        className="text-sm font-semibold text-amber-400 hover:underline mt-1 inline-block"
-                      >
-                        ტელ: {inq.phone}
-                      </a>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-bold text-white text-base">{inq.name}</h4>
+                        {inq.isAiChat && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                            <Sparkles className="w-3 h-3" />
+                            AI ჩატი ({inq.turns.length} შეკითხვა)
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
+                        <a
+                          href={`tel:${inq.phone}`}
+                          className="text-sm font-semibold text-amber-400 hover:underline inline-block"
+                        >
+                          ტელ: {inq.phone}
+                        </a>
+                        {inq.email && (
+                          <a
+                            href={`mailto:${inq.email}`}
+                            className="text-xs text-stone-300 hover:text-white hover:underline inline-block"
+                          >
+                            ელფოსტა: {inq.email}
+                          </a>
+                        )}
+                      </div>
                       {inq.productName && (
                         <p className="text-xs text-blue-400 mt-1">
                           დაინტერესებული პროდუქტი: <strong>{inq.productName}</strong>
                         </p>
                       )}
-                      {inq.source && (
+                      {!inq.isAiChat && inq.source && (
                         <span className="text-[10px] text-stone-400 block mt-0.5">
                           წყარო: {inq.source}
                         </span>
                       )}
-                      {inq.comment && (
+                      {!inq.isAiChat && inq.comment && (
                         <p className="text-xs text-stone-300 mt-2 bg-stone-950 p-3 rounded-xl border border-stone-800 leading-relaxed">
                           {inq.comment}
                         </p>
                       )}
                     </div>
-                    <span className="text-xs text-stone-500 font-mono">
-                      {inq.createdAt
-                        ? new Date(inq.createdAt).toLocaleString("ka-GE")
+                    <span className="text-xs text-stone-500 font-mono shrink-0">
+                      {inq.latestAt
+                        ? new Date(inq.latestAt).toLocaleString("ka-GE")
                         : ""}
                     </span>
                   </div>
+
+                  {/* AI Chat Conversation Thread */}
+                  {inq.isAiChat && (
+                    <div className="bg-stone-950 border border-stone-800 rounded-xl p-3.5 space-y-2.5 max-h-72 overflow-y-auto">
+                      {inq.turns.length === 0 ? (
+                        <p className="text-xs text-stone-500 italic">
+                          კლიენტმა შეავსო საკონტაქტო ფორმა და გახსნა AI ჩატი (შეკითხვა ჯერ არ დაუსვამს).
+                        </p>
+                      ) : (
+                        inq.turns.map((turn, tIdx) => (
+                          <div key={tIdx} className="space-y-1.5 border-b border-stone-800/70 last:border-0 pb-2 last:pb-0">
+                            {turn.userMessage && (
+                              <div className="text-xs text-amber-300">
+                                <span className="font-bold text-stone-400 mr-1.5">კლიენტი:</span>
+                                <span>{turn.userMessage}</span>
+                              </div>
+                            )}
+                            {turn.assistantReply && (
+                              <div className="text-xs text-stone-300 leading-relaxed whitespace-pre-wrap">
+                                <span className="font-bold text-emerald-400 mr-1.5">AI:</span>
+                                <span>{turn.assistantReply}</span>
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </div>
               ))
             )}
