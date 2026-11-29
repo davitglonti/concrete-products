@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useData } from "../../context/DataContext";
+import { hasPurchaseIntent } from "../../utils/leadIntent";
 import { MessageSquare, X, Send, Sparkles, RotateCcw, Phone, User, Mail, ArrowRight } from "lucide-react";
 
 const QUICK_PROMPTS = [
@@ -163,6 +164,7 @@ export default function AIChatWidget() {
             email: lead.email || "",
             userMessage: trimmed,
             assistantReply: data.reply,
+            isHotLead: hasPurchaseIntent(trimmed),
             comment: `კითხვა: ${trimmed}`,
           });
           return;

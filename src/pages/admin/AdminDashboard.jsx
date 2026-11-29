@@ -1,6 +1,7 @@
 import React, { useState, useRef, useMemo, Suspense, lazy } from "react";
 import { Link } from "react-router-dom";
 import { useData } from "../../context/DataContext";
+import { hasPurchaseIntent } from "../../utils/leadIntent";
 
 // Lazy-loaded administrative managers to keep AdminDashboard initial bundle lightweight
 const SiteSettingsManager = lazy(() => import("../../components/admin/SiteSettingsManager"));
@@ -90,6 +91,7 @@ export default function AdminDashboard() {
           const group = {
             id: inq.chatSessionId,
             isAiChat: true,
+            isHotLead: Boolean(inq.isHotLead || hasPurchaseIntent(inq.userMessage)),
             name: inq.name,
             phone: inq.phone,
             email: inq.email || "",
@@ -101,6 +103,9 @@ export default function AdminDashboard() {
           result.push(group);
         }
         const group = chatMap.get(inq.chatSessionId);
+        if (inq.isHotLead || hasPurchaseIntent(inq.userMessage)) {
+          group.isHotLead = true;
+        }
         if (inq.createdAt && (!group.latestAt || inq.createdAt > group.latestAt)) {
           group.latestAt = inq.createdAt;
         }
@@ -108,6 +113,7 @@ export default function AdminDashboard() {
           group.turns.push({
             userMessage: inq.userMessage || "",
             assistantReply: inq.assistantReply || "",
+            isHotTurn: Boolean(inq.isHotLead || hasPurchaseIntent(inq.userMessage)),
             createdAt: inq.createdAt || "",
           });
         }
@@ -115,19 +121,23 @@ export default function AdminDashboard() {
         result.push({
           ...inq,
           isAiChat: false,
+          isHotLead: Boolean(inq.isHotLead || hasPurchaseIntent(inq.comment)),
           latestAt: inq.createdAt || "",
         });
       }
     });
 
-    // Sort turns chronologically inside each chat, and sort cards newest-first
+    // Sort turns chronologically inside each chat, and put hot leads first, then newest-first
     result.forEach((item) => {
       if (item.isAiChat && item.turns.length > 1) {
         item.turns.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
       }
     });
 
-    return result.sort((a, b) => (b.latestAt || "").localeCompare(a.latestAt || ""));
+    return result.sort((a, b) => {
+      if (a.isHotLead !== b.isHotLead) return a.isHotLead ? -1 : 1;
+      return (b.latestAt || "").localeCompare(a.latestAt || "");
+    });
   }, [inquiries]);
   const [isSeeding, setIsSeeding] = useState(false);
   const [seedNotice, setSeedNotice] = useState(null);
@@ -3096,10 +3106,15 @@ export default function AdminDashboard() {
         {/* TAB 3: INQUIRIES */}
         {tab === "inquiries" && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between pb-2">
+            <div className="flex items-center justify-between flex-wrap gap-2 pb-2">
               <span className="text-xs text-stone-400 font-bold uppercase tracking-wider">
                 მომხმარებელთა მოთხოვნები & AI ჩატები ({groupedInquiries.length})
               </span>
+              {groupedInquiries.some((i) => i.isHotLead) && (
+                <span className="text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3 py-1 rounded-full animate-pulse">
+                  🔥 დასაკავშირებელი (ყიდვა სურს): {groupedInquiries.filter((i) => i.isHotLead).length}
+                </span>
+              )}
             </div>
 
             {groupedInquiries.length === 0 ? (
@@ -3110,12 +3125,21 @@ export default function AdminDashboard() {
               groupedInquiries.map((inq) => (
                 <div
                   key={inq.id}
-                  className="bg-stone-900 border border-stone-800 p-5 rounded-2xl space-y-3"
+                  className={`p-5 rounded-2xl space-y-3 border transition ${
+                    inq.isHotLead
+                      ? "bg-gradient-to-br from-rose-950/35 via-stone-900 to-stone-900 border-rose-500/60 shadow-lg shadow-rose-500/10"
+                      : "bg-stone-900 border-stone-800"
+                  }`}
                 >
                   <div className="flex flex-col sm:flex-row justify-between sm:items-start gap-2">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="font-bold text-white text-base">{inq.name}</h4>
+                        {inq.isHotLead && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-0.5 rounded-full bg-rose-500 text-white shadow-sm shadow-rose-500/30 animate-pulse">
+                            🔥 ამას დაუკავშირდი (ყიდვა სურს)
+                          </span>
+                        )}
                         {inq.isAiChat && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
                             <Sparkles className="w-3 h-3" />
@@ -3173,9 +3197,20 @@ export default function AdminDashboard() {
                         inq.turns.map((turn, tIdx) => (
                           <div key={tIdx} className="space-y-1.5 border-b border-stone-800/70 last:border-0 pb-2 last:pb-0">
                             {turn.userMessage && (
-                              <div className="text-xs text-amber-300">
+                              <div
+                                className={`text-xs rounded-lg px-2 py-1 ${
+                                  turn.isHotTurn
+                                    ? "bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold"
+                                    : "text-amber-300"
+                                }`}
+                              >
                                 <span className="font-bold text-stone-400 mr-1.5">კლიენტი:</span>
                                 <span>{turn.userMessage}</span>
+                                {turn.isHotTurn && (
+                                  <span className="ml-2 text-[10px] bg-rose-500 text-white px-1.5 py-0.5 rounded font-bold">
+                                    ყიდვის სურვილი
+                                  </span>
+                                )}
                               </div>
                             )}
                             {turn.assistantReply && (
