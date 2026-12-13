@@ -1,41 +1,80 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper function to verify if the requester is authenticated
-    function isAuthenticated() {
-      return request.auth != null;
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: products/{productId}
+    //   Publicly readable catalog items; writable only by verified admin.
+    //
+    // Collection: categories/{categoryId}
+    //   Publicly readable product categories; writable only by verified admin.
+    //
+    // Collection: projects/{projectId}
+    //   Publicly readable portfolio projects; writable only by verified admin.
+    //
+    // Collection: site_settings/{settingId}
+    //   Publicly readable site branding/settings; writable only by verified admin.
+    //
+    // Collection: inquiries/{inquiryId}
+    //   Publicly creatable contact/calculator/AI chat leads with bounded
+    //   name (2..120 chars) and phone (6..30 chars).
+    //   Readable, updatable, and deletable only by verified admin.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Strict admin allowlist check
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email in ['datiglonti@gmail.com']
+        && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'password');
     }
 
-    // Public catalog collections: readable by everyone, editable ONLY by authenticated admins
+    // Validate public inquiry creation payload (prevents empty or oversized spam)
+    function isValidInquiryCreate(data) {
+      return data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.phone is string
+        && data.phone.size() >= 6
+        && data.phone.size() <= 30;
+    }
+
+    // Public catalog collections: readable by everyone, editable ONLY by verified admins
     match /products/{productId} {
       allow read: if true;
-      allow write: if isAuthenticated();
+      allow write: if isAdmin();
     }
 
     match /categories/{categoryId} {
       allow read: if true;
-      allow write: if isAuthenticated();
+      allow write: if isAdmin();
     }
 
     match /projects/{projectId} {
       allow read: if true;
-      allow write: if isAuthenticated();
+      allow write: if isAdmin();
     }
 
-    // Site branding & settings: readable by everyone, editable ONLY by authenticated admins
+    // Site branding & settings: readable by everyone, editable ONLY by verified admins
     match /site_settings/{settingId} {
       allow read: if true;
-      allow write: if isAuthenticated();
+      allow write: if isAdmin();
     }
 
     // Inquiries (leads / quotes):
-    // - Anyone can submit an inquiry (create)
-    // - Only authenticated admins can read, update or delete customer inquiries
+    // - Anyone can submit an inquiry (create) with valid name and phone bounds
+    // - Only verified admins can read, update, or delete customer inquiries
     match /inquiries/{inquiryId} {
-      allow create: if request.resource.data.name is string 
-                    && request.resource.data.phone is string;
-      allow read, update, delete: if isAuthenticated();
+      allow create: if isValidInquiryCreate(request.resource.data);
+      allow read, update, delete: if isAdmin();
     }
 
     // Default deny for any other unspecified collections

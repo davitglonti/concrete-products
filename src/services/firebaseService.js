@@ -1,6 +1,8 @@
 // Dynamic Firebase Service for Monolith
 // Defers loading Firebase SDK chunks until needed, keeping public initial page load ultra-fast (<1s)
 
+import { isAuthorizedAdmin } from "../config/adminConfig";
+
 let firebasePromise = null;
 
 export const loadFirebase = () => {
@@ -374,6 +376,11 @@ export const dbSignInAdmin = async (email, password) => {
       return { success: false, message: "Firebase Auth ინიციალიზებული არ არის." };
     }
     const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    if (!isAuthorizedAdmin(userCredential.user)) {
+      const { signOut } = await loadFirebase();
+      await signOut(auth);
+      return { success: false, message: "ამ ელფოსტას არ აქვს ადმინისტრატორის უფლება." };
+    }
     return { success: true, user: userCredential.user };
   } catch (error) {
     console.error("Firebase Login Error:", error);
@@ -406,6 +413,14 @@ export const dbSignInWithGoogle = async () => {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     const userCredential = await signInWithPopup(auth, provider);
+    if (!isAuthorizedAdmin(userCredential.user)) {
+      const { signOut } = await loadFirebase();
+      await signOut(auth);
+      return {
+        success: false,
+        message: "ამ Google ანგარიშს არ აქვს ადმინისტრატორის წვდომის უფლება.",
+      };
+    }
     return { success: true, user: userCredential.user };
   } catch (error) {
     console.error("Firebase Google Login Error:", error);
@@ -435,5 +450,17 @@ export const dbSignOutAdmin = async () => {
     }
   } catch (e) {
     console.error("dbSignOutAdmin error:", e);
+  }
+};
+
+export const getAdminIdToken = async () => {
+  try {
+    const { auth } = await loadFirebase();
+    if (auth?.currentUser && isAuthorizedAdmin(auth.currentUser)) {
+      return await auth.currentUser.getIdToken();
+    }
+    return null;
+  } catch {
+    return null;
   }
 };

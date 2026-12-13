@@ -3,6 +3,7 @@ import { INITIAL_PRODUCTS, INITIAL_PROJECTS, CATEGORIES } from "../data/initialD
 import { DEFAULT_SITE_SETTINGS, applyFavicon } from "../data/initialSettings";
 import { getPersistentItem, setPersistentItem } from "../utils/storage";
 import { isFirebaseConfigured } from "../config/firebaseEnv";
+import { isAuthorizedAdmin } from "../config/adminConfig";
 import {
   subscribeToCollections,
   dbSaveProduct,
@@ -235,10 +236,13 @@ export const DataProvider = ({ children }) => {
   useEffect(() => {
     let unsub = () => {};
     dbSubscribeToAuth((user) => {
-      if (user) {
+      if (user && isAuthorizedAdmin(user)) {
         setAdminUser(user);
         setIsAdminAuthenticated(true);
       } else {
+        if (user) {
+          dbSignOutAdmin();
+        }
         setAdminUser(null);
         setIsAdminAuthenticated(false);
       }

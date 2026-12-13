@@ -1,6 +1,7 @@
 import React, { useState, useRef, useMemo, Suspense, lazy } from "react";
 import { Link } from "react-router-dom";
 import { useData } from "../../context/DataContext";
+import { getAdminIdToken } from "../../services/firebaseService";
 import { hasPurchaseIntent } from "../../utils/leadIntent";
 
 // Lazy-loaded administrative managers to keep AdminDashboard initial bundle lightweight
@@ -681,9 +682,13 @@ export default function AdminDashboard() {
     const timeoutId = setTimeout(() => controller.abort(), 12000);
 
     try {
+      const idToken = await getAdminIdToken();
       const response = await fetch("/api/generate-seo", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
         signal: controller.signal,
         body: JSON.stringify({
           name: newProd.name.trim(),

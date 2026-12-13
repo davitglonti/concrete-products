@@ -1,3 +1,5 @@
+import { verifyAdminFirebaseToken, checkRateLimit } from "./_security.js";
+
 const MODELS = [
   "gemini-flash-lite-latest",
   "gemini-3.5-flash",
@@ -5,16 +7,35 @@ const MODELS = [
   "gemini-3.8-flash",
 ];
 
+const ALLOWED_RASTER_MIMES = new Set([
+  "image/webp",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/gif",
+]);
+
+const ALLOWED_IMAGE_HOSTS = new Set([
+  "images.unsplash.com",
+  "firebasestorage.googleapis.com",
+  "naketobebi.ge",
+  "www.naketobebi.ge",
+]);
+
 async function resolveImagePart(image) {
   if (!image || typeof image !== "string") return null;
 
-  // Base64 Data URI (e.g. data:image/webp;base64,...)
+  // Base64 Data URI — strictly raster images only (no SVG)
   if (image.startsWith("data:image/")) {
     const match = image.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
-    if (match && match[2].length < 4_000_000) {
+    if (
+      match &&
+      ALLOWED_RASTER_MIMES.has(match[1].toLowerCase()) &&
+      match[2].length < 4_000_000
+    ) {
       return {
         inlineData: {
-          mimeType: match[1],
+          mimeType: match[1].toLowerCase(),
           data: match[2],
         },
       };
@@ -22,20 +43,37 @@ async function resolveImagePart(image) {
     return null;
   }
 
-  // External HTTPS URL
-  if (image.startsWith("https://") || image.startsWith("http://")) {
+  // External HTTPS URL — strict host allowlist & no redirects to prevent SSRF
+  if (image.startsWith("https://")) {
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(image);
+    } catch {
+      return null;
+    }
+
+    if (
+      parsedUrl.protocol !== "https:" ||
+      !ALLOWED_IMAGE_HOSTS.has(parsedUrl.hostname.toLowerCase())
+    ) {
+      return null;
+    }
+
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2500);
     try {
-      const res = await fetch(image, { signal: controller.signal });
+      const res = await fetch(parsedUrl.toString(), {
+        signal: controller.signal,
+        redirect: "error",
+      });
       if (!res.ok) return null;
-      const contentType = res.headers.get("content-type") || "image/jpeg";
-      if (!contentType.startsWith("image/")) return null;
+      const contentType = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (!ALLOWED_RASTER_MIMES.has(contentType)) return null;
       const arrayBuf = await res.arrayBuffer();
       if (arrayBuf.byteLength > 3_000_000) return null;
       return {
         inlineData: {
-          mimeType: contentType.split(";")[0],
+          mimeType: contentType,
           data: Buffer.from(arrayBuf).toString("base64"),
         },
       };
@@ -87,6 +125,22 @@ async function callGemini(apiKey, model, parts) {
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ success: false, message: "Method Not Allowed" });
+  }
+
+  // 1. Authenticate admin Firebase ID token
+  const authResult = await verifyAdminFirebaseToken(req);
+  if (!authResult.ok) {
+    return res.status(authResult.status).json({
+      success: false,
+      message: authResult.message,
+    });
+  }
+
+  // 2. Rate limit per IP
+  const rl = checkRateLimit(req, { keyPrefix: "generate-seo", maxRequests: 15, windowMs: 60_000 });
+  if (!rl.allowed) {
+    res.setHeader("Retry-After", String(rl.retryAfterSec));
+    return res.status(429).json({ success: false, message: "Too many requests. Try again later." });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;

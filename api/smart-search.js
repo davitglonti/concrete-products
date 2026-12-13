@@ -1,3 +1,5 @@
+import { isAllowedOrigin, checkRateLimit } from "./_security.js";
+
 const MODELS = ["gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
 
 let cachedProducts = null;
@@ -97,6 +99,19 @@ async function callGeminiSearch(apiKey, model, prompt) {
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ success: false, message: "Method Not Allowed" });
+  }
+
+  if (!isAllowedOrigin(req)) {
+    return res.status(403).json({ success: false, message: "Forbidden: invalid origin." });
+  }
+
+  const rl = checkRateLimit(req, { keyPrefix: "smart-search", maxRequests: 20, windowMs: 60_000 });
+  if (!rl.allowed) {
+    res.setHeader("Retry-After", String(rl.retryAfterSec));
+    return res.status(429).json({
+      success: false,
+      message: "ძალიან ბევრი ძიებაა. გთხოვთ სცადოთ 1 წუთში.",
+    });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
