@@ -19,13 +19,19 @@ export default function SEO({
   const seoConfig = siteSettings?.seo || {};
 
   useEffect(() => {
-    const brandName = siteSettings?.brandName || "Naketobebi.GE";
+    const brandName = siteSettings?.brandName || "Naketobebi";
+    const brandSuffix = siteSettings?.brandSuffix || ".GE";
+    const brandFull = `${brandName}${brandSuffix}`;
     const defaultTitle =
-      seoConfig.siteTitle || `${brandName} — არქიტექტურული ბეტონის ნაკეთობები საქართველოში`;
+      seoConfig.siteTitle || `${brandFull} — არქიტექტურული ბეტონის ნაკეთობები საქართველოში`;
+    const hasBrandInTitle =
+      title &&
+      (title.toLowerCase().includes(brandName.toLowerCase()) ||
+        title.toLowerCase().includes("naketobebi"));
     const fullTitle = title
-      ? title.includes(brandName)
+      ? hasBrandInTitle
         ? title
-        : `${title} | ${brandName}`
+        : `${title} | ${brandFull}`
       : defaultTitle;
 
     // 1. Update Document Title
@@ -56,20 +62,28 @@ export default function SEO({
       setMeta("name", "google-site-verification", seoConfig.googleVerification);
     }
 
-    const currentUrl = url || window.location.href;
+    // Normalize canonical to primary production domain https://www.naketobebi.ge
+    const pathname = window.location.pathname === "/" ? "/" : window.location.pathname.replace(/\/+$/, "");
+    const normalizedCanonical = `https://www.naketobebi.ge${pathname}`;
+    const currentUrl = url || normalizedCanonical;
 
     // 3. OpenGraph Tags (Facebook, Messenger, WhatsApp, Viber, Telegram, LinkedIn)
+    setMeta("property", "og:site_name", brandFull);
     setMeta("property", "og:title", fullTitle);
     if (finalDesc) setMeta("property", "og:description", finalDesc);
     setMeta("property", "og:type", type);
     setMeta("property", "og:url", currentUrl);
-    if (finalImage) setMeta("property", "og:image", finalImage);
+    if (finalImage && !finalImage.startsWith("data:")) {
+      setMeta("property", "og:image", finalImage);
+    }
 
     // 4. Twitter Card Tags
     setMeta("name", "twitter:card", "summary_large_image");
     setMeta("name", "twitter:title", fullTitle);
     if (finalDesc) setMeta("name", "twitter:description", finalDesc);
-    if (finalImage) setMeta("name", "twitter:image", finalImage);
+    if (finalImage && !finalImage.startsWith("data:")) {
+      setMeta("name", "twitter:image", finalImage);
+    }
 
     // 5. Canonical Link
     let canonical = document.querySelector('link[rel="canonical"]');

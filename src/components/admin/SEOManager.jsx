@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useData } from "../../context/DataContext";
 import AdminToast from "./AdminToast";
 import {
@@ -25,86 +25,132 @@ import {
 
 export default function SEOManager() {
   const { siteSettings, updateSiteSettings } = useData();
+  const ogFileInputRef = useRef(null);
 
-  const [seo, setSeo] = useState(() => {
-    const rawSeo = siteSettings?.seo || {};
-    return {
-      siteTitle:
-        rawSeo.siteTitle ||
-        "MONOLITH.GE — არქიტექტურული ბეტონის ნაკეთობები საქართველოში",
-      siteDescription:
-        rawSeo.siteDescription ||
-        "უმაღლესი ხარისხის (M500 / F300) არქიტექტურული და დეკორატიული ბეტონის საწარმო საქართველოში: მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, ქოთნები და ურბანული ავეჯი.",
-      keywords:
-        rawSeo.keywords ||
-        "ბეტონის საფეხურები, კიბის საფეხურები, ეზოს ფილები, ბეტონის საყვავილეები, ურბანული ავეჯი, არქიტექტურული ბეტონი, ბეტონის ნაკეთობები თბილისი, M500 ბეტონი, F300 ყინვაგამძლეობა, საფეხურები ფასი",
-      ogImage:
-        rawSeo.ogImage ||
-        "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&fm=webp&w=1200&q=80",
-      googleVerification: rawSeo.googleVerification || "",
-      googleAnalyticsId: rawSeo.googleAnalyticsId || "",
-      pageMeta: {
-        products: {
-          title:
-            rawSeo.pageMeta?.products?.title ||
-            "პროდუქციის კატალოგი & ფასები | ბეტონის საფეხურები და ფილები",
-          description:
-            rawSeo.pageMeta?.products?.description ||
-            "არქიტექტურული და დეკორატიული ბეტონის ნაკეთობების სრული კატალოგი: კიბის მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, ქოთნები და ურბანული ავეჯი.",
-        },
-        calculator: {
-          title:
-            rawSeo.pageMeta?.calculator?.title ||
-            "ბეტონის საფეხურებისა და ფილების ონლაინ კალკულატორი",
-          description:
-            rawSeo.pageMeta?.calculator?.description ||
-            "დაითვალეთ კიბის საფეხურების, ეზოს ფილებისა და ბორდიურების საჭირო რაოდენობა, საერთო წონა და ხარჯთაღრიცხვა ონლაინ რეჟიმში.",
-        },
-        portfolio: {
-          title:
-            rawSeo.pageMeta?.portfolio?.title ||
-            "შესრულებული პროექტები | არქიტექტურული ბეტონი ობიექტებზე",
-          description:
-            rawSeo.pageMeta?.portfolio?.description ||
-            "იხილეთ ჩვენი დამზადებული მონოლითური საფეხურები, ტერასის ფილები და საყვავილეები რეალურ საცხოვრებელ და კომერციულ ობიექტებზე საქართველოში.",
-        },
-        faq: {
-          title:
-            rawSeo.pageMeta?.faq?.title ||
-            "ხშირად დასმული კითხვები (FAQ) | არქიტექტურული ბეტონი",
-          description:
-            rawSeo.pageMeta?.faq?.description ||
-            "პასუხები ყველაზე გავრცელებულ კითხვებზე: ბეტონის საფეხურების მონტაჟი, მოვლა, ყინვაგამძლეობა, დამზადების ვადები და მიწოდება საქართველოში.",
-        },
-        blog: {
-          title:
-            rawSeo.pageMeta?.blog?.title ||
-            "ბლოგი & გზამკვლევი | არქიტექტურული ბეტონი",
-          description:
-            rawSeo.pageMeta?.blog?.description ||
-            "პროფესიონალური სტატიები ბეტონის საფეხურების შერჩევის, ექსპლუატაციის, ფილების მონტაჟისა და თანამედროვე ლანდშაფტის დიზაინის შესახებ.",
-        },
-        about: {
-          title:
-            rawSeo.pageMeta?.about?.title ||
-            "ჩვენს შესახებ | არქიტექტურული ბეტონის საწარმო",
-          description:
-            rawSeo.pageMeta?.about?.description ||
-            "გაიგეთ მეტი ჩვენი საწარმოო შესაძლებლობების შესახებ: M500 / B40 მარკის არქიტექტურული ბეტონი, მონოლითური საფეხურები და 10 წლიანი გარანტია.",
-          keywords: rawSeo.pageMeta?.about?.keywords || "",
-        },
-        contact: {
-          title:
-            rawSeo.pageMeta?.contact?.title ||
-            "კონტაქტი & ლოკაცია | არქიტექტურული ბეტონი",
-          description:
-            rawSeo.pageMeta?.contact?.description ||
-            "დაგვიკავშირდით უფასო საინჟინრო კონსულტაციისა და ხარჯთაღრიცხვის მისაღებად. საწარმო და შოურუმი თბილისში.",
-          keywords: rawSeo.pageMeta?.contact?.keywords || "",
-        },
+  const buildSeoState = (rawSeo = {}) => ({
+    siteTitle:
+      rawSeo.siteTitle || "ბეტონის ნაკეთობები საქართველოში - naketobebi.ge",
+    siteDescription:
+      rawSeo.siteDescription ||
+      "უმაღლესი ხარისხის (M500 / F300) არქიტექტურული და დეკორატიული ბეტონის საწარმო საქართველოში: მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, ქოთნები და ურბანული ავეჯი.",
+    keywords:
+      rawSeo.keywords ||
+      "ბეტონის ნაკეთობები, ბეტონის საფეხურები, კიბის საფეხურები, ეზოს ფილები, ბეტონის საყვავილეები, ურბანული ავეჯი, არქიტექტურული ბეტონი, თბილისი, M500 ბეტონი, F300 ყინვაგამძლეობა, საფეხურები ფასი",
+    ogImage:
+      rawSeo.ogImage ||
+      "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&fm=webp&w=1200&q=80",
+    googleVerification: rawSeo.googleVerification || "",
+    googleAnalyticsId: rawSeo.googleAnalyticsId || "",
+    pageMeta: {
+      products: {
+        title:
+          rawSeo.pageMeta?.products?.title ||
+          "პროდუქციის კატალოგი & ფასები | ბეტონის საფეხურები და ფილები",
+        description:
+          rawSeo.pageMeta?.products?.description ||
+          "არქიტექტურული და დეკორატიული ბეტონის ნაკეთობების სრული კატალოგი: კიბის მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, ქოთნები და ურბანული ავეჯი.",
+        keywords: rawSeo.pageMeta?.products?.keywords || "",
       },
-    };
+      calculator: {
+        title:
+          rawSeo.pageMeta?.calculator?.title ||
+          "ბეტონის საფეხურებისა და ფილების ონლაინ კალკულატორი",
+        description:
+          rawSeo.pageMeta?.calculator?.description ||
+          "დაითვალეთ კიბის საფეხურების, ეზოს ფილებისა და ბორდიურების საჭირო რაოდენობა, საერთო წონა და ხარჯთაღრიცხვა ონლაინ რეჟიმში.",
+        keywords: rawSeo.pageMeta?.calculator?.keywords || "",
+      },
+      portfolio: {
+        title:
+          rawSeo.pageMeta?.portfolio?.title ||
+          "შესრულებული პროექტები | არქიტექტურული ბეტონი ობიექტებზე",
+        description:
+          rawSeo.pageMeta?.portfolio?.description ||
+          "იხილეთ ჩვენი დამზადებული მონოლითური საფეხურები, ტერასის ფილები და საყვავილეები რეალურ საცხოვრებელ და კომერციულ ობიექტებზე საქართველოში.",
+        keywords: rawSeo.pageMeta?.portfolio?.keywords || "",
+      },
+      faq: {
+        title:
+          rawSeo.pageMeta?.faq?.title ||
+          "ხშირად დასმული კითხვები (FAQ) | არქიტექტურული ბეტონი",
+        description:
+          rawSeo.pageMeta?.faq?.description ||
+          "პასუხები ყველაზე გავრცელებულ კითხვებზე: ბეტონის საფეხურების მონტაჟი, მოვლა, ყინვაგამძლეობა, დამზადების ვადები და მიწოდება საქართველოში.",
+        keywords: rawSeo.pageMeta?.faq?.keywords || "",
+      },
+      blog: {
+        title:
+          rawSeo.pageMeta?.blog?.title ||
+          "ბლოგი & გზამკვლევი | არქიტექტურული ბეტონი",
+        description:
+          rawSeo.pageMeta?.blog?.description ||
+          "პროფესიონალური სტატიები ბეტონის საფეხურების შერჩევის, ექსპლუატაციის, ფილების მონტაჟისა და თანამედროვე ლანდშაფტის დიზაინის შესახებ.",
+        keywords: rawSeo.pageMeta?.blog?.keywords || "",
+      },
+      about: {
+        title:
+          rawSeo.pageMeta?.about?.title ||
+          "ჩვენს შესახებ | არქიტექტურული ბეტონის საწარმო",
+        description:
+          rawSeo.pageMeta?.about?.description ||
+          "გაიგეთ მეტი ჩვენი საწარმოო შესაძლებლობების შესახებ: M500 / B40 მარკის არქიტექტურული ბეტონი, მონოლითური საფეხურები და 10 წლიანი გარანტია.",
+        keywords: rawSeo.pageMeta?.about?.keywords || "",
+      },
+      contact: {
+        title:
+          rawSeo.pageMeta?.contact?.title ||
+          "კონტაქტი & ლოკაცია | არქიტექტურული ბეტონი",
+        description:
+          rawSeo.pageMeta?.contact?.description ||
+          "დაგვიკავშირდით უფასო საინჟინრო კონსულტაციისა და ხარჯთაღრიცხვის მისაღებად. საწარმო და შოურუმი თბილისში.",
+        keywords: rawSeo.pageMeta?.contact?.keywords || "",
+      },
+    },
   });
+
+  const [seo, setSeo] = useState(() => buildSeoState(siteSettings?.seo));
+
+  useEffect(() => {
+    if (siteSettings?.seo) {
+      setSeo(buildSeoState(siteSettings.seo));
+    }
+  }, [siteSettings?.seo]);
+
+  const handleOgImageUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const MAX_W = 1200;
+        const MAX_H = 630;
+        let w = img.width;
+        let h = img.height;
+        if (w > MAX_W) {
+          h = Math.round((h * MAX_W) / w);
+          w = MAX_W;
+        }
+        if (h > MAX_H) {
+          w = Math.round((w * MAX_H) / h);
+          h = MAX_H;
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        let compressed = canvas.toDataURL("image/webp", 0.78);
+        if (!compressed.startsWith("data:image/webp")) {
+          compressed = canvas.toDataURL("image/jpeg", 0.78);
+        }
+        setSeo((prev) => ({ ...prev, ogImage: compressed }));
+        if (ogFileInputRef.current) ogFileInputRef.current.value = "";
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
 
   const [activeTab, setActiveTab] = useState("general"); // "general" | "google" | "pages" | "checklist"
   const [activePageKey, setActivePageKey] = useState("products");
@@ -140,56 +186,19 @@ export default function SEOManager() {
 
   const handleReset = () => {
     if (!window.confirm("გსურთ საწყის SEO პარამეტრებზე დაბრუნება?")) return;
-    setSeo({
-      siteTitle: "MONOLITH.GE — არქიტექტურული ბეტონის ნაკეთობები საქართველოში",
-      siteDescription:
-        "უმაღლესი ხარისხის (M500 / F300) არქიტექტურული და დეკორატიული ბეტონის საწარმო საქართველოში: მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, ქოთნები და ურბანული ავეჯი.",
-      keywords:
-        "ბეტონის საფეხურები, კიბის საფეხურები, ეზოს ფილები, ბეტონის საყვავილეები, ურბანული ავეჯი, არქიტექტურული ბეტონი, ბეტონის ნაკეთობები თბილისი, M500 ბეტონი, F300 ყინვაგამძლეობა, საფეხურები ფასი",
-      ogImage:
-        "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&fm=webp&w=1200&q=80",
-      googleVerification: "",
-      googleAnalyticsId: "",
-      pageMeta: {
-        products: {
-          title: "პროდუქციის კატალოგი & ფასები | ბეტონის საფეხურები და ფილები",
-          description:
-            "არქიტექტურული და დეკორატიული ბეტონის ნაკეთობების სრული კატალოგი: კიბის მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, ქოთნები და ურბანული ავეჯი.",
-        },
-        calculator: {
-          title: "ბეტონის საფეხურებისა და ფილების ონლაინ კალკულატორი",
-          description:
-            "დაითვალეთ კიბის საფეხურების, ეზოს ფილებისა და ბორდიურების საჭირო რაოდენობა, საერთო წონა და ხარჯთაღრიცხვა ონლაინ რეჟიმში.",
-        },
-        portfolio: {
-          title: "შესრულებული პროექტები | არქიტექტურული ბეტონი ობიექტებზე",
-          description:
-            "იხილეთ ჩვენი დამზადებული მონოლითური საფეხურები, ტერასის ფილები და საყვავილეები რეალურ საცხოვრებელ და კომერციულ ობიექტებზე საქართველოში.",
-        },
-        faq: {
-          title: "ხშირად დასმული კითხვები (FAQ) | არქიტექტურული ბეტონი",
-          description:
-            "პასუხები ყველაზე გავრცელებულ კითხვებზე: ბეტონის საფეხურების მონტაჟი, მოვლა, ყინვაგამძლეობა, დამზადების ვადები და მიწოდება საქართველოში.",
-        },
-        blog: {
-          title: "ბლოგი & გზამკვლევი | არქიტექტურული ბეტონი",
-          description:
-            "პროფესიონალური სტატიები ბეტონის საფეხურების შერჩევის, ექსპლუატაციის, ფილების მონტაჟისა და თანამედროვე ლანდშაფტის დიზაინის შესახებ.",
-        },
-      },
-    });
+    setSeo(buildSeoState({}));
     setToast("აღდგენილია საწყისი მნიშვნელობები. დააჭირეთ 'შენახვას'.");
     setTimeout(() => setToast(null), 3500);
   };
 
   const handleCopySitemapUrl = () => {
-    const sitemapUrl = `${window.location.origin}/sitemap.xml`;
+    const sitemapUrl = "https://www.naketobebi.ge/sitemap.xml";
     navigator.clipboard?.writeText(sitemapUrl);
     setCopiedSitemap(true);
     setTimeout(() => setCopiedSitemap(false), 2500);
   };
 
-  const currentHost = typeof window !== "undefined" ? window.location.host : "naketobebi.ge";
+  const currentHost = typeof window !== "undefined" ? window.location.host : "www.naketobebi.ge";
 
   return (
     <div className="space-y-6">
@@ -249,7 +258,7 @@ export default function SEOManager() {
             </div>
             <div className="text-xs text-stone-600 dark:text-stone-300 leading-tight">
               <span className="font-semibold block text-stone-900 dark:text-stone-100">
-                {siteSettings?.brandName || "MONOLITH"}{siteSettings?.brandSuffix || ".GE"}
+                {siteSettings?.brandName || "Naketobebi"}{siteSettings?.brandSuffix || ".GE"}
               </span>
               <span className="text-[11px] text-stone-500 dark:text-stone-400 font-mono">
                 https://{currentHost}
@@ -258,7 +267,7 @@ export default function SEOManager() {
           </div>
 
           <h3 className="text-base sm:text-lg font-medium text-[#1a0dab] dark:text-[#8ab4f8] hover:underline cursor-pointer leading-snug line-clamp-1">
-            {seo.siteTitle || `${siteSettings?.brandName || "MONOLITH"}${siteSettings?.brandSuffix || ".GE"} — არქიტექტურული ბეტონის ნაკეთობები`}
+            {seo.siteTitle || `${siteSettings?.brandName || "Naketobebi"}${siteSettings?.brandSuffix || ".GE"} — არქიტექტურული ბეტონის ნაკეთობები`}
           </h3>
 
           <p className="text-xs sm:text-sm text-stone-600 dark:text-[#bdc1c6] mt-1.5 leading-relaxed line-clamp-2">
@@ -360,7 +369,7 @@ export default function SEOManager() {
               type="text"
               value={seo.siteTitle || ""}
               onChange={(e) => setSeo((prev) => ({ ...prev, siteTitle: e.target.value }))}
-              placeholder={`${siteSettings?.brandName || "MONOLITH"}${siteSettings?.brandSuffix || ".GE"} — არქიტექტურული ბეტონის ნაკეთობები საქართველოში`}
+              placeholder={`${siteSettings?.brandName || "Naketobebi"}${siteSettings?.brandSuffix || ".GE"} — არქიტექტურული ბეტონის ნაკეთობები საქართველოში`}
               className="w-full bg-stone-950 border border-stone-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
             />
             <p className="text-[11px] text-stone-500">
@@ -426,16 +435,37 @@ export default function SEOManager() {
                   </div>
                 )}
               </div>
-              <div className="flex-1 space-y-1 w-full">
-                <input
-                  type="text"
-                  value={seo.ogImage}
-                  onChange={(e) => setSeo((prev) => ({ ...prev, ogImage: e.target.value }))}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full bg-stone-950 border border-stone-800 rounded-xl px-3.5 py-2 text-xs text-stone-200 focus:outline-none focus:border-amber-500 font-mono"
-                />
+              <div className="flex-1 space-y-2 w-full">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="file"
+                    ref={ogFileInputRef}
+                    accept="image/*"
+                    onChange={handleOgImageUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => ogFileInputRef.current?.click()}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-400 hover:text-stone-950 border border-amber-500/30 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>ფოტოს ატვირთვა</span>
+                  </button>
+                  <input
+                    type="text"
+                    value={seo.ogImage?.startsWith("data:") ? "" : seo.ogImage || ""}
+                    onChange={(e) => setSeo((prev) => ({ ...prev, ogImage: e.target.value }))}
+                    placeholder={
+                      seo.ogImage?.startsWith("data:")
+                        ? "ატვირთულია ფაილიდან (ან ჩასვით ახალი HTTPS URL)..."
+                        : "ან ჩასვით ფოტოს URL (https://...)"
+                    }
+                    className="flex-1 bg-stone-950 border border-stone-800 rounded-xl px-3.5 py-2 text-xs text-stone-200 focus:outline-none focus:border-amber-500 font-mono"
+                  />
+                </div>
                 <p className="text-[11px] text-stone-500">
-                  რეკომენდებული ზომა: 1200 x 630 px. გამოჩნდება Facebook, WhatsApp, Viber-ში ბმულის ჩაგდებისას.
+                  რეკომენდებული ზომა: 1200 x 630 px. ავტომატურად იკუმშება და სერვერიდანვე იგზავნება Google, Facebook, Messenger და WhatsApp-ში.
                 </p>
               </div>
             </div>
@@ -558,7 +588,7 @@ export default function SEOManager() {
               <input
                 type="text"
                 readOnly
-                value={`${typeof window !== "undefined" ? window.location.origin : "https://naketobebi.ge"}/sitemap.xml`}
+                value="https://www.naketobebi.ge/sitemap.xml"
                 className="flex-1 bg-stone-900 border border-stone-800 rounded-xl px-3.5 py-2 text-xs text-stone-300 font-mono select-all"
               />
               <button
@@ -731,40 +761,40 @@ export default function SEOManager() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[
               {
-                title: "საიტის რუკა (Sitemap.xml)",
+                title: "სერვერული დინამიური SEO (SSR Meta)",
                 status: "done",
-                desc: "მოიცავს ყველა გვერდს, პროდუქტსა და ბლოგს. ავტომატურად განახლებადია.",
+                desc: "ადმინ პანელში შეცვლილი სათაური, აღწერა, ფავიკონი და პროდუქტების მეტა-ტეგები პირდაპირ სერვერულ HTML-ში ეგზავნება Google-ს.",
+              },
+              {
+                title: "დინამიური საიტის რუკა (Sitemap.xml)",
+                status: "done",
+                desc: "რეალურ დროში მოაქვს ყველა გვერდი, პროდუქტი და პროექტი Firebase-დან (https://www.naketobebi.ge/sitemap.xml).",
               },
               {
                 title: "რობოტების ფაილი (Robots.txt)",
                 status: "done",
-                desc: "საძიებო ბოტებისთვის წვდომა გახსნილია, დაცულია ადმინ პანელი.",
+                desc: "საძიებო ბოტებისთვის წვდომა გახსნილია, დაცულია /admin და /compare გვერდები.",
               },
               {
                 title: "Schema.org მიკრომონაცემები",
                 status: "done",
-                desc: "ჩაშენებულია LocalBusiness, Product, FAQPage, Breadcrumbs და WebSite.",
+                desc: "დინამიური LocalBusiness, Product, BlogPosting, Breadcrumbs და WebSite — მიბმულია ადმინის პარამეტრებზე.",
               },
               {
-                title: "მობილური სისწრაფე & Core Web Vitals",
+                title: "OpenGraph & სოციალური გაზიარება",
                 status: "done",
-                desc: "Vite + Tailwind CSS + WebP ფოტოები. საიტი იტვირთება 1 წამზე სწრაფად.",
+                desc: "Facebook, Messenger, WhatsApp, Viber-ში იხსნება მდიდარი ბარათი რეალური ფოტოთი და ფასით.",
               },
               {
-                title: "OpenGraph სოციალური გაზიარება",
+                title: "კანონიკური დომენი & Geo ტეგები",
                 status: "done",
-                desc: "Facebook, Messenger, WhatsApp, Viber-ში იხსნება მდიდარი ბარათი.",
-              },
-              {
-                title: "ლოკალური SEO & Geo ტეგები",
-                status: "done",
-                desc: "გაწერილია თბილისის რეგიონი (GE-TB) და გეოგრაფიული კოორდინატები.",
+                desc: "ყველა ბმული გაერთიანებულია https://www.naketobebi.ge-ზე + თბილისის ლოკალური Geo მეტა-ტეგები.",
               },
               {
                 title: "Google Search Console დაკავშირება",
                 status: seo.googleVerification ? "done" : "pending",
                 desc: seo.googleVerification
-                  ? "ვერიფიკაციის კოდი მითითებულია!"
+                  ? "ვერიფიკაციის კოდი ჩაშენებულია პირდაპირ სერვერულ HTML-ში!"
                   : "ჩაწერეთ Search Console-ის კოდი 'Google Console' ჩანართში.",
               },
               {

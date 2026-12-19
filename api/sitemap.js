@@ -1,4 +1,4 @@
-const BASE_URL = "https://naketobebi.ge";
+const BASE_URL = "https://www.naketobebi.ge";
 
 const STATIC_ROUTES = [
   { path: "/", changefreq: "daily", priority: "1.0" },

@@ -31,7 +31,7 @@ import {
 export default function ProductDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { products, addInquiry } = useData();
+  const { products, addInquiry, siteSettings } = useData();
   const { isFavorite, toggleFavorite } = useFavorites();
   const { isInCompare, toggleCompare } = useCompare();
   const product = products.find((p) => p.id === id);
@@ -329,25 +329,34 @@ export default function ProductDetails() {
 
   const productJsonLd = useMemo(() => {
     if (!product) return null;
-    const currentUrl = typeof window !== "undefined" ? window.location.href : "";
+    const brandName = siteSettings?.brandName || "Naketobebi";
+    const brandFull = `${brandName}${siteSettings?.brandSuffix || ".GE"}`;
+    const canonicalUrl = `https://www.naketobebi.ge/products/${encodeURIComponent(product.id)}`;
+    const ogImageUrl = `https://www.naketobebi.ge/api/og-image?id=${encodeURIComponent(product.id)}`;
+    const schemaImages = [
+      ...(product.metaImage && !product.metaImage.startsWith("data:") ? [product.metaImage] : []),
+      ...images.filter((img) => img && !img.startsWith("data:")),
+    ];
+    if (schemaImages.length === 0) schemaImages.push(ogImageUrl);
+
     return {
       "@context": "https://schema.org",
       "@graph": [
         {
           "@type": "Product",
-          "@id": `${currentUrl}#product`,
+          "@id": `${canonicalUrl}#product`,
           name: product.name,
-          image: product.metaImage ? [product.metaImage, ...images] : images,
+          image: schemaImages,
           description: product.metaDescription || product.shortDesc || product.description || product.name,
           sku: product.sku || product.id,
           category: product.categoryLabel,
           brand: {
             "@type": "Brand",
-            name: "MONOLITH",
+            name: brandName,
           },
           offers: {
             "@type": "Offer",
-            url: currentUrl,
+            url: canonicalUrl,
             priceCurrency: "GEL",
             price: product.price || 0,
             availability: "https://schema.org/InStock",
@@ -355,7 +364,7 @@ export default function ProductDetails() {
             priceValidUntil: "2027-12-31",
             seller: {
               "@type": "Organization",
-              name: "MONOLITH.GE",
+              name: brandFull,
             },
           },
           additionalProperty: [
@@ -384,31 +393,31 @@ export default function ProductDetails() {
               "@type": "ListItem",
               position: 1,
               name: "მთავარი",
-              item: "https://naketobebi.ge/",
+              item: "https://www.naketobebi.ge/",
             },
             {
               "@type": "ListItem",
               position: 2,
               name: "პროდუქცია",
-              item: "https://naketobebi.ge/products",
+              item: "https://www.naketobebi.ge/products",
             },
             {
               "@type": "ListItem",
               position: 3,
               name: product.categoryLabel || "კატეგორია",
-              item: `https://naketobebi.ge/products?category=${product.category}`,
+              item: `https://www.naketobebi.ge/products?category=${product.category}`,
             },
             {
               "@type": "ListItem",
               position: 4,
               name: product.name,
-              item: currentUrl,
+              item: canonicalUrl,
             },
           ],
         },
       ],
     };
-  }, [product, images]);
+  }, [product, images, siteSettings]);
 
   const seoDescription = useMemo(() => {
     if (!product) return "";

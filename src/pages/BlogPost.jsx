@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import SEO from "../components/common/SEO";
+import { useData } from "../context/DataContext";
 import { BLOG_POSTS } from "../data/blogData";
 import {
   ArrowLeft,
@@ -16,6 +17,7 @@ import {
 
 export default function BlogPost() {
   const { id } = useParams();
+  const { siteSettings } = useData();
   const post = BLOG_POSTS.find((p) => p.slug === id || p.id === id);
 
   useEffect(() => {
@@ -45,6 +47,7 @@ export default function BlogPost() {
 
   const articleJsonLd = useMemo(() => {
     if (!post) return null;
+    const brandFull = `${siteSettings?.brandName || "Naketobebi"}${siteSettings?.brandSuffix || ".GE"}`;
     return {
       "@context": "https://schema.org",
       "@type": "BlogPosting",
@@ -54,16 +57,20 @@ export default function BlogPost() {
       dateModified: post.date,
       author: {
         "@type": "Organization",
-        name: "MONOLITH.GE",
-        url: "https://naketobebi.ge/",
+        name: brandFull,
+        url: "https://www.naketobebi.ge/",
       },
       publisher: {
         "@type": "Organization",
-        name: "MONOLITH.GE",
+        name: brandFull,
+        logo: {
+          "@type": "ImageObject",
+          url: "https://www.naketobebi.ge/api/favicon",
+        },
       },
       description: post.excerpt,
     };
-  }, [post]);
+  }, [post, siteSettings]);
 
   return (
     <div className="bg-[#fbfbf9] dark:bg-stone-950 min-h-screen py-8 sm:py-14 transition-colors duration-200">
