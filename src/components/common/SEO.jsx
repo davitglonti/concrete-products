@@ -19,7 +19,7 @@ export default function SEO({
   const seoConfig = siteSettings?.seo || {};
 
   useEffect(() => {
-    const brandName = siteSettings?.brandName || "MONOLITH.GE";
+    const brandName = siteSettings?.brandName || "Naketobebi.GE";
     const defaultTitle =
       seoConfig.siteTitle || `${brandName} — არქიტექტურული ბეტონის ნაკეთობები საქართველოში`;
     const fullTitle = title

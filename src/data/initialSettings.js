@@ -6,7 +6,7 @@ export const DEFAULT_SITE_SETTINGS = {
   heroSlides: HERO_SLIDES,
 
   // 1. Branding & Identity
-  brandName: "MONOLITH",
+  brandName: "Naketobebi",
   brandSuffix: ".GE",
   brandTagline: "არქიტექტურული ბეტონი",
   logoType: "icon", // "icon" | "image"
@@ -34,7 +34,7 @@ export const DEFAULT_SITE_SETTINGS = {
   // 4. Footer Configuration
   footerDescription:
     "მაღალი სიმტკიცის არქიტექტურული და ლანდშაფტის ბეტონის ნაკეთობები. მონოლითური საფეხურები, დიდფორმატიანი ფილები, საყვავილეები და ურბანული ავეჯი.",
-  footerCopyright: `© ${new Date().getFullYear()} MONOLITH.GE — ყველა უფლება დაცულია.`,
+  footerCopyright: `© ${new Date().getFullYear()} Naketobebi.GE — ყველა უფლება დაცულია.`,
   footerMadeInText: "დამზადებულია საქართველოში 🇬🇪",
   footerLinks: [
     { id: "foot-home", label: "მთავარი", path: "/", enabled: true, isExternal: false },
@@ -50,7 +50,7 @@ export const DEFAULT_SITE_SETTINGS = {
   // 5. Contact Information (Navbar modal, Footer, FAQ, etc.)
   contactPhone: "+995 555 12 34 56",
   contactPhone2: "",
-  contactEmail: "info@monolith.ge",
+  contactEmail: "info@naketobebi.ge",
   contactAddress: "თბილისი, საქართველო (საწარმო & შოურუმი)",
   contactWorkingHours: "ორშაბათი - შაბათი: 09:00 - 19:00",
 
@@ -121,7 +121,7 @@ export const DEFAULT_SITE_SETTINGS = {
 
   // 9. SEO & Search Engine Optimization
   seo: {
-    siteTitle: "MONOLITH.GE — არქიტექტურული ბეტონის ნაკეთობები საქართველოში",
+    siteTitle: "ბეტონის ნაკეთობები საქართველოში - naketobebi.ge",
     siteDescription:
       "უმაღლესი ხარისხის (M500 / F300) არქიტექტურული და დეკორატიული ბეტონის საწარმო საქართველოში: მონოლითური საფეხურები, დიდფორმატიანი ეზოს ფილები, ქოთნები და ურბანული ავეჯი.",
     keywords:
